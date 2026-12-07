@@ -7,7 +7,7 @@
 #   ft -a "texte"          ajoute « - [ ] texte » à ./tasks.md (créé s'il manque)
 #   ft -n [dossier]        nouveau sujet : demande un titre, crée (ou reprend s'il existe)
 #   ft --new [dossier]     dossier/AAAAMMJJ - titre/tasks.md, l'ouvre ($EDITOR), puis la liste
-#   ft -h                  aide
+#   ft -h                  aide            ft -V   version
 #
 # Dans la liste :
 #   Entrée     ouvre tasks.md à la ligne de la tâche ($EDITOR, nano par défaut), puis revient
@@ -30,6 +30,7 @@ set -euo pipefail
 PROFONDEUR=2   # niveaux de sous-dossiers lus sous le dossier de départ
 FICHIER=tasks.md
 SOI=$(readlink -f "$0")
+VERSION=0.3.0
 FZF_MIN=0.45   # action transform
 
 # Caractères retirés de tout ce qui est affiché ou écrit : contrôles C0/C1 (dont ESC), sauts de
@@ -159,6 +160,7 @@ case "${1:-}" in
   -a)         ajouter "${2:-}"; exit ;;
   -n|--new)   creer=1; shift ;;
   -h|--help)  aide; exit ;;
+  -V|--version) echo "ft $VERSION"; exit ;;
   -*)         echo "Option inconnue : $1 (ft -h)" >&2; exit 2 ;;
 esac
 

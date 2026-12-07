@@ -1,0 +1,61 @@
+# ft — consignes pour les contributeurs et les agents
+
+`ft` est un seul script bash (`ft`) et son manuel (`ft.1`). Pas d'index, pas
+de configuration : tout est relu à chaque lancement.
+
+## Code
+
+- bash, avec `set -euo pipefail` ; perl limité aux modules du cœur
+  (`Encode` compris, fourni par le paquet `perl`).
+- Le texte de l'aide est l'en-tête du script (`ft -h` l'affiche) : le tenir à
+  jour avec le manuel et le README.
+- **Le contenu des fichiers lus n'est pas de confiance**, ni leurs noms ni
+  leurs chemins : un dossier parcouru peut contenir un dépôt tiers cloné.
+  Tout ce qui en vient est filtré avant d'être affiché (caractères de contrôle
+  retirés, classe `CTRL`) ou passé à une commande (chemins absolus, chemins
+  avec contrôle ou hors UTF-8 ignorés, dossier vérifié sous le départ).
+- Les actions fzf sont écrites en bash (`printf %q`) : fzf est lancé avec
+  `SHELL=bash`.
+
+## Tests
+
+`tests/run.sh` avant chaque commit qui touche `ft` : shellcheck sans
+remarque, `tests/pieges.sh` (fichiers piégés), `tests/fuzz_new.sh` (titre de
+`ft -n`). **Un nouveau cas trouvé = un nouveau test.**
+
+## Publication
+
+Règles décidées le 2026-12-07. Oracle : Debian UpstreamGuide
+(https://wiki.debian.org/UpstreamGuide).
+
+1. **GitHub diffuse, il ne fait pas confiance.** Construction en local par
+   `build.sh` ; pas de GitHub Actions pour publier. Une CI de vérification est
+   permise sans secret, actions épinglées par SHA.
+2. **Signature OpenPGP de l'auteur**, clé principale hors ligne, sous-clé de
+   signature sortie seulement pour publier : elle signe le tag, `SHA256SUMS`,
+   le tarball et le dépôt apt. Jamais stockée sur GitHub.
+3. Compte GitHub : 2FA par clé FIDO2, `main` protégée, commits et tags
+   signés.
+4. Dépôt apt signé sur GitHub Pages (`signed-by=`, `Valid-Until`).
+5. Aucun outil de construction téléchargé hors de l'archive de la
+   distribution.
+6. **Aucune dépendance embarquée.** `Depends: bash, fzf (>= 0.45), perl`,
+   `Recommends: bat`. Le script vérifie la version de fzf au démarrage.
+7. **Une version = un tag signé `v<x.y.z>`** et, issus de la même source :
+   `ft-<v>.tar.gz` + `.asc`, `ft_<v>_all.deb`, `SHA256SUMS` + `.asc`.
+8. **Un fichier publié est figé** : jamais reconstruit, même pour la
+   documentation (`build.sh` refuse). Une correction de documentation seule
+   part dans la version suivante.
+9. À chaque version : `VERSION=` dans `ft`, en-tête de `ft.1`, « Version
+   actuelle » du README, entrée du CHANGELOG (`build.sh` vérifie), tag signé,
+   version GitHub.
+
+Étapes d'une version :
+
+```sh
+tests/run.sh
+git tag -s v0.3.0 -m "ft 0.3.0"
+FT_MAINTAINER="Nom <adresse publique>" ./build.sh
+cd dist/0.3.0 && gpg --armor --detach-sign SHA256SUMS && gpg --armor --detach-sign ft-0.3.0.tar.gz
+git push origin main v0.3.0      # puis version GitHub avec les fichiers de dist/0.3.0
+```

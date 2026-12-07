@@ -1,14 +1,19 @@
-.TH FT 1 "November 2026" "ft 0.2.0" "User Commands"
+.TH FT 1 "December 2026" "ft 0.3.0" "User Commands"
 .SH NAME
 ft \- liste interactive des tâches des fichiers tasks.md, sans index
 .SH SYNOPSIS
 .B ft
 .RI [ dossier ]
 .br
+.B ft \-n
+.RI [ dossier ]
+.br
 .B ft \-a
 .I texte
 .br
 .B ft \-h
+|
+.B \-V
 .SH DESCRIPTION
 .B ft
 lit les fichiers
@@ -39,15 +44,32 @@ ou
 (annulée).
 .SH OPTIONS
 .TP
+.BR \-n ", " \-\-new " [\fIdossier\fR]"
+Nouveau sujet. Demande un titre, crée
+.IB dossier /AAAAMMJJ\ \-\ titre /tasks.md
+(date du jour, fichier vide) et l'ouvre avec
+.BR $EDITOR ;
+en quittant l'éditeur, la liste s'ouvre comme avec
+.BR ft ,
+recherche vide. Si le dossier ou le fichier existent déjà, ils sont repris tels quels.
+Le titre est nettoyé : caractères de contrôle, tabulations et sauts de ligne deviennent des espaces,
+les espaces sont réduits. Un titre avec
+.BR / ,
+non UTF-8 ou trop long (nom de dossier de plus de 255 octets) est redemandé.
+Titre vide ou Ctrl-D : abandon, rien n'est créé.
+.TP
 .BI \-a " texte"
 Ajoute la ligne
 .BI "\- [ ] " texte
 à
 .B ./tasks.md
-(créé s'il manque).
+(créé s'il manque). Le texte est mis sur une seule ligne, sans caractère de contrôle.
 .TP
-.B \-h
+.BR \-h ", " \-\-help
 Affiche l'aide.
+.TP
+.BR \-V ", " \-\-version
+Affiche la version.
 .SH TOUCHES
 .TP
 .B Entrée
@@ -75,13 +97,35 @@ Fait défiler l'aperçu.
 .SH ENVIRONMENT
 .TP
 .B EDITOR
-Éditeur ouvert par Entrée, appelé avec
+Éditeur ouvert par Entrée et par
+.BR \-n ,
+appelé avec
 .BI + ligne
 puis le fichier (nano, vim, micro, emacs\ \-nw le comprennent) ; nano par défaut.
+Le chemin passé est toujours absolu.
 .TP
 .B SHELL
-Shell lancé dans le dossier de la tâche.
+Shell lancé dans le dossier de la tâche (Ctrl-D). Les actions internes de fzf passent, elles, toujours par bash.
+.SH SÉCURITÉ
+Les dossiers parcourus peuvent contenir des dépôts venus d'ailleurs.
+.B ft
+ignore les fichiers dont le chemin contient un caractère de contrôle (retour à la ligne, tabulation,
+ESC…) ou n'est pas en UTF-8, et retire les caractères de contrôle du texte des tâches et de l'aperçu
+avant de les afficher.
+.PP
+Ce que
+.B ft
+ne peut pas empêcher : Entrée ouvre le fichier dans votre éditeur (un éditeur qui lit les
+\(Fomodelines\(Fc, comme vim avec
+.BR modeline ,
+exécute ce que le fichier lui demande) ; Ctrl-D ouvre un shell dans le dossier, comme
+.BR cd :
+une invite qui lance
+.B git
+y lit la configuration du dépôt.
+.SH DEPENDANCES
+.BR fzf " 0.45 ou plus (vérifié au démarrage), " perl " (module Encode), " bash ", " grep ", " find .
+.BR bat " (ou " batcat ") facultatif, pour l'aperçu en couleur."
 .SH SEE ALSO
-.BR ff (1),
 .BR fzf (1),
 .BR batcat (1)
