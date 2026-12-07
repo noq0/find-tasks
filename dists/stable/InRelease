@@ -4,8 +4,8 @@ Hash: SHA512
 Architectures: all
 Codename: stable
 Components: main
-Date: Mon, 07 Dec 2026 20:33:42 +0000
-Valid-Until: Sat, 05 Jun 2027 20:33:42 +0000
+Date: Mon, 07 Dec 2026 20:37:49 +0000
+Valid-Until: Sat, 05 Jun 2027 20:37:49 +0000
 Description: ft (find tasks), https://noq0.github.io/find-tasks
 Label: find-tasks
 Origin: noq0
@@ -24,8 +24,8 @@ SHA512:
  5210c945ac5f7fe43e672e8880dd991b8e8763d094edb3fd67ade914655e2f734619bf79359e0c0831679289f7ac4e015e2f424b531371e51253acefd97fc77c              615 main/binary-all/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYKAB0WIQS7TPKVuttu+qvm3+LUsde/jC4B+gUCaxcYJgAKCRDUsde/jC4B
-+iIwAQCmcDwNVzJRB1d6Z8azE2xXzl0g6j6V5TzjJQ8oNakXsQEAh5iVpPqXCeiw
-E4CJxIeM0d2Z+DPLqtD+ojJD3t+azAQ=
-=9W0J
+iHUEARYKAB0WIQS7TPKVuttu+qvm3+LUsde/jC4B+gUCaxcZHQAKCRDUsde/jC4B
++tpkAP96sm9CnauePM03sAlQUfWpJuV7VtJ/xdsevLDxtp/JegD/TB0NGJbxDnYb
+oX6jKXI1ippQTI2uSMtz+O3ZdpPUSgI=
+=QyIc
 -----END PGP SIGNATURE-----
