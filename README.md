@@ -50,6 +50,7 @@ jour. Ubuntu 24.04 fournit fzf 0.44, trop ancien.
 Depuis la source (archive signée d'une version) :
 
 ```sh
+gpg --import signing-key.asc   # empreinte D11BF51C7E807ACC3421E6AEDEC2DF9305387FF6
 gpg --verify ft-0.3.0.tar.gz.asc ft-0.3.0.tar.gz
 tar xzf ft-0.3.0.tar.gz && cd ft-0.3.0
 sudo make install            # PREFIX=/usr/local par défaut

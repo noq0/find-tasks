@@ -40,11 +40,14 @@ Règles décidées le 2026-12-07. Oracle : Debian UpstreamGuide
 1. **GitHub diffuse, il ne fait pas confiance.** Construction en local par
    `build.sh` ; pas de GitHub Actions pour publier. Une CI de vérification est
    permise sans secret, actions épinglées par SHA.
-2. **Signature OpenPGP de l'auteur**, clé principale hors ligne, sous-clé de
-   signature sortie seulement pour publier : elle signe le tag, `SHA256SUMS`,
-   le tarball et le dépôt apt. Jamais stockée sur GitHub.
-3. Compte GitHub : 2FA par clé FIDO2, `main` protégée, commits et tags
-   signés.
+2. **Signature OpenPGP de l'auteur**, clé générée sur une YubiKey (elle n'en
+   sort jamais, PIN + toucher à chaque signature) : elle signe les commits,
+   le tag, `SHA256SUMS`, le tarball et le dépôt apt. Jamais stockée sur
+   GitHub ni sur le poste. Voir « Clé de signature » ci-dessous.
+3. Compte GitHub : 2FA par clé FIDO2, `main` protégée (signatures exigées,
+   ni force-push ni suppression), commits et tags signés **à la main**
+   (`git commit -S`, ou tous les commits non poussés d'un coup, voir plus
+   bas).
 4. Dépôt apt signé sur GitHub Pages (`signed-by=`, `Valid-Until`).
 5. Aucun outil de construction téléchargé hors de l'archive de la
    distribution.
@@ -63,6 +66,7 @@ Règles décidées le 2026-12-07. Oracle : Debian UpstreamGuide
 
 ```sh
 tests/run.sh
+git rebase --exec 'git commit --amend --no-edit -S' origin/main   # signer ce qui n'est pas poussé
 git tag -s v0.3.0 -m "ft 0.3.0"
 ./build.sh
 cd dist/0.3.0 && gpg --armor --detach-sign SHA256SUMS && gpg --armor --detach-sign ft-0.3.0.tar.gz
@@ -72,5 +76,23 @@ git push origin main v0.3.0      # puis version GitHub avec les fichiers de dist
 Dépôt : https://github.com/noq0/find-tasks (la commande et le paquet
 s'appellent `ft`). Licence MIT. Adresse publique (Maintainer, commits) :
 l'adresse noreply GitHub, réglée dans `build.sh` et `git config` du dépôt.
-Pas encore de clé de signature : on peut pousser `main`, mais pas publier
-de version (une version = un tag signé).
+
+### Clé de signature
+
+| | |
+|---|---|
+| Empreinte | `D11BF51C7E807ACC3421E6AEDEC2DF9305387FF6` |
+| Identité | `noq0 <97968404+noq0@users.noreply.github.com>` |
+| Algorithme | brainpoolP256r1 (accepté par `gpgv` et `sqv` d'Ubuntu 26.04) |
+| Support | YubiKey 5C NFC FIPS, générée sur la clé, sans copie |
+| Expiration | 2028-12-06 (à prolonger avant : `gpg --quick-set-expire`) |
+| Clé publique | `signing-key.asc` (dépôt) et compte GitHub |
+
+- Pas de copie de la clé secrète : si la YubiKey est perdue, révoquer avec
+  le certificat de révocation (conservé hors ligne), en créer une nouvelle,
+  remplacer `signing-key.asc` et la clé du compte GitHub.
+- Ne jamais réinitialiser toute la YubiKey ni sa partie PIV : elle porte
+  aussi une autre clé (emplacement PIV 9A).
+- GNOME (`gsd-smartcard`) garde la YubiKey : `~/.gnupg/scdaemon.conf`
+  contient `disable-ccid` et `pcsc-shared`. Si gpg ne trouve plus la clé
+  après l'avoir rebranchée : `gpgconf --kill scdaemon`.

@@ -4,7 +4,7 @@
 #   dist/<v>/ft_<v>_all.deb  Debian/Ubuntu
 #   dist/<v>/SHA256SUMS
 # La version est celle de ft (VERSION=), construite depuis le tag v<v>. Ne signe rien : la
-# signature se fait ensuite, avec la sous-clé sortie pour l'occasion.
+# signature se fait ensuite, avec la YubiKey (AGENTS.md, « Clé de signature »).
 #
 #   ./build.sh            version publiable : tag v<v> présent, sur HEAD, arbre propre
 #   ./build.sh --essai    essai depuis HEAD (non publiable), dans dist/essai/
