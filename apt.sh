@@ -81,24 +81,71 @@ Signed-By: /usr/share/keyrings/find-tasks.asc
 EOF
 touch "$SORTIE/.nojekyll"   # GitHub Pages sert les fichiers tels quels
 
-# Page d'accueil, pour qui ouvre l'adresse du dépôt dans un navigateur.
-paquets=$(cd "$SORTIE/$POOL" && for deb in *.deb; do printf '<li><a href="%s/%s">%s</a></li>' "$POOL" "$deb" "$deb"; done)
-cat > "$SORTIE/index.html" <<EOF
+# --- Pages web : l'accueil, et un index des fichiers dans chaque dossier, comme l'« Index of »
+# d'Apache (GitHub Pages n'en génère pas). ---
+STYLE='body { font: 16px/1.5 system-ui, sans-serif; max-width: 50rem; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
+  pre, code { font: 14px/1.45 ui-monospace, monospace; background: #f6f8fa; border-radius: 6px; }
+  pre { padding: 1rem; overflow-x: auto; }
+  code { padding: .1em .3em; }
+  table { border-collapse: collapse; font: 14px/1.6 ui-monospace, monospace; }
+  th, td { text-align: left; padding: 0 1.5rem 0 0; }
+  td.taille { text-align: right; }
+  .note { color: #59636e; }'
+
+# Début d'une page HTML : debut_page <titre>
+debut_page() {
+  cat <<EOF
 <!DOCTYPE html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dépôt apt de ft (find-tasks)</title>
+<title>$1</title>
 <style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
-  pre, code { font: 14px/1.45 ui-monospace, monospace; background: #f6f8fa; border-radius: 6px; }
-  pre { padding: 1rem; overflow-x: auto; }
-  code { padding: .1em .3em; }
-  .note { color: #59636e; }
+  $STYLE
 </style>
 </head>
 <body>
+EOF
+}
+
+# Tableau des fichiers d'un dossier : sous-dossiers d'abord, puis fichiers, par nom ; sans les
+# index.html ni les fichiers cachés.   tableau_fichiers <dossier> <lien vers le parent : 0 ou 1>
+tableau_fichiers() {
+  local dossier=$1 avec_parent=$2 chemin nom date taille
+  echo '<table>'
+  echo '<tr><th>Nom</th><th>Taille</th><th>Modifié (UTC)</th></tr>'
+  if [ "$avec_parent" = 1 ]; then
+    echo '<tr><td><a href="../">../</a></td><td></td><td></td></tr>'
+  fi
+  # find écrit « type chemin » (d ou f) : le tri met les dossiers avant les fichiers.
+  while IFS= read -r -d '' chemin; do
+    nom=${chemin##*/}
+    date=$(date -u -r "$chemin" '+%F %H:%M')
+    if [ -d "$chemin" ]; then
+      printf '<tr><td><a href="%s/">%s/</a></td><td class="taille">-</td><td>%s</td></tr>\n' "$nom" "$nom" "$date"
+    else
+      taille=$(numfmt --to=iec-i --suffix=o "$(stat -c %s "$chemin")")
+      printf '<tr><td><a href="%s">%s</a></td><td class="taille">%s</td><td>%s</td></tr>\n' "$nom" "$nom" "$taille" "$date"
+    fi
+  done < <(find "$dossier" -mindepth 1 -maxdepth 1 ! -name index.html ! -name '.*' -printf '%y %p\0' |
+           sort -z | cut -z -d' ' -f2-)
+  echo '</table>'
+}
+
+# Un index par sous-dossier.
+while IFS= read -r -d '' dossier; do
+  titre="Index de /find-tasks/${dossier#"$SORTIE"/}/"
+  { debut_page "$titre"
+    echo "<h1>$titre</h1>"
+    tableau_fichiers "$dossier" 1
+    echo '</body></html>'
+  } > "$dossier/index.html"
+done < <(find "$SORTIE" -mindepth 1 -type d -print0)
+
+# Accueil : installation, puis les fichiers de la racine.
+{ debut_page "Dépôt apt de ft (find-tasks)"
+  cat <<EOF
 <h1>Dépôt apt de ft</h1>
 <p><strong>ft</strong> (find tasks) : liste interactive des tâches des fichiers <code>tasks.md</code>.
 Code, versions et documentation : <a href="https://github.com/$DEPOT">github.com/$DEPOT</a>.</p>
@@ -111,13 +158,16 @@ sudo apt update &amp;&amp; sudo apt install ft</pre>
 <p>Comparez l'empreinte affichée à celle du <a href="https://github.com/$DEPOT#readme">README</a> avant de continuer.
 apt n'accepte que cette clé pour ce dépôt, et refuse un index expiré.</p>
 
-<h2>Contenu</h2>
-<ul>$paquets</ul>
+<h2>Fichiers</h2>
+EOF
+  tableau_fichiers "$SORTIE" 0
+  cat <<EOF
 <p class="note">Index signé le $(date -u +%F), valable jusqu'au $(date -u -d "@$fin" +%F).
 Clé de signature : <a href="signing-key.asc">signing-key.asc</a> (<code>$EMPREINTE</code>).</p>
 </body>
 </html>
 EOF
+} > "$SORTIE/index.html"
 echo "Dépôt construit dans $SORTIE (valable $VALIDITE_JOURS jours)."
 
 [ $publier = 1 ] || exit 0
