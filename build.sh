@@ -6,12 +6,12 @@
 # La version est celle de ft (VERSION=), construite depuis le tag v<v>. Ne signe rien : la
 # signature se fait ensuite, avec la sous-clé sortie pour l'occasion.
 #
-#   ./build.sh            version publiable : tag v<v> présent, LICENSE, FT_MAINTAINER requis
+#   ./build.sh            version publiable : tag v<v> présent, sur HEAD, arbre propre
 #   ./build.sh --essai    essai depuis HEAD (non publiable), dans dist/essai/
-#
-# Variables : FT_MAINTAINER="Nom <adresse publique>" (champ Maintainer du .deb).
 set -euo pipefail
 cd "$(dirname "$0")"
+MAINTENEUR="noq0 <97968404+noq0@users.noreply.github.com>"
+PAGE=https://github.com/noq0/find-tasks
 die() { echo "build.sh : $*" >&2; exit 1; }
 for c in git gzip dpkg-deb make sha256sum; do command -v "$c" >/dev/null || die "$c manquant."; done
 
@@ -26,15 +26,11 @@ grep -q "Version actuelle : \*\*$v\*\*" README.md || die "README.md : « Version
 
 if [ $essai = 1 ]; then
   ref=HEAD out=dist/essai
-  maint=${FT_MAINTAINER:-"Essai non publiable <essai@invalid>"}
-  [ -f LICENSE ] || echo "build.sh : LICENSE absent (essai seulement)." >&2
 else
   [ -z "$(git status --porcelain)" ] || die "arbre de travail modifié : committer d'abord."
   git rev-parse -q --verify "refs/tags/v$v" >/dev/null || die "tag v$v absent (git tag -s v$v)."
   [ "$(git rev-parse "v$v^{commit}")" = "$(git rev-parse HEAD)" ] || die "HEAD n'est pas sur v$v."
-  [ -f LICENSE ] || die "LICENSE absent : licence à choisir avant toute publication."
-  [ -n "${FT_MAINTAINER:-}" ] || die "FT_MAINTAINER non défini (\"Nom <adresse publique>\")."
-  ref=v$v out=dist/$v maint=$FT_MAINTAINER
+  ref=v$v out=dist/$v
   # Un fichier publié est figé : jamais reconstruit.
   [ ! -e "$out" ] || die "$out existe : version déjà construite, figée. Incrémenter VERSION."
 fi
@@ -56,22 +52,25 @@ make -s -C "$src" install DESTDIR="$racine" PREFIX=/usr
 gzip -n -9 "$racine/usr/share/man/man1/ft.1"
 install -d "$doc"
 gzip -n -9 -c "$src/CHANGELOG.md" > "$doc/changelog.gz"
+# copyright au format Debian : texte de la licence indenté, lignes vides remplacées par « . ».
 { echo "Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/"
-  echo "Upstream-Name: ft"; echo
-  echo "Files: *"; echo "Copyright: $(git log -1 --format=%cd --date=format:%Y "$ref") $maint"
-  echo "License: voir le texte ci-dessous"; echo
-  sed 's/^$/./; s/^/ /' "$src/LICENSE" 2>/dev/null || echo " (LICENSE absent : essai)"; } > "$doc/copyright"
+  echo "Upstream-Name: ft"
+  echo "Source: $PAGE"; echo
+  echo "Files: *"; echo "Copyright: 2026 $MAINTENEUR"
+  echo "License: Expat"
+  sed 's/^$/./; s/^/ /' "$src/LICENSE"; } > "$doc/copyright"
 install -d "$racine/DEBIAN"
 cat > "$racine/DEBIAN/control" <<CTRL
 Package: ft
 Version: $v
 Architecture: all
-Maintainer: $maint
+Maintainer: $MAINTENEUR
 Installed-Size: $(du -sk --exclude=DEBIAN "$racine" | cut -f1)
 Depends: bash, fzf (>= 0.45), perl
 Recommends: bat
 Section: utils
 Priority: optional
+Homepage: $PAGE
 Description: liste interactive des tâches des fichiers tasks.md
  ft lit les fichiers tasks.md d'un dossier et de ses sous-dossiers à chaque
  lancement, sans index, et les affiche dans fzf : ouvrir une tâche dans

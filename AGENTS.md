@@ -64,7 +64,13 @@ Règles décidées le 2026-12-07. Oracle : Debian UpstreamGuide
 ```sh
 tests/run.sh
 git tag -s v0.3.0 -m "ft 0.3.0"
-FT_MAINTAINER="Nom <adresse publique>" ./build.sh
+./build.sh
 cd dist/0.3.0 && gpg --armor --detach-sign SHA256SUMS && gpg --armor --detach-sign ft-0.3.0.tar.gz
 git push origin main v0.3.0      # puis version GitHub avec les fichiers de dist/0.3.0
 ```
+
+Dépôt : https://github.com/noq0/find-tasks (la commande et le paquet
+s'appellent `ft`). Licence MIT. Adresse publique (Maintainer, commits) :
+l'adresse noreply GitHub, réglée dans `build.sh` et `git config` du dépôt.
+Pas encore de clé de signature : on peut pousser `main`, mais pas publier
+de version (une version = un tag signé).

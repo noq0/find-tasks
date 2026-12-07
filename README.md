@@ -1,4 +1,4 @@
-# ft — find tasks
+# find-tasks (ft)
 
 Liste interactive des tâches des fichiers `tasks.md`, sans index. `ft` lit un
 dossier et ses sous-dossiers sur 2 niveaux à chaque lancement, et affiche les
@@ -76,4 +76,4 @@ Règles de contribution et de publication : [AGENTS.md](AGENTS.md).
 
 ## Licence
 
-À choisir avant la première publication.
+MIT, voir [LICENSE](LICENSE).
