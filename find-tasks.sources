@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://noq0.github.io/find-tasks
+Suites: stable
+Components: main
+Signed-By: /usr/share/keyrings/find-tasks.asc

@@ -1,0 +1,31 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Architectures: all
+Codename: stable
+Components: main
+Date: Mon, 07 Dec 2026 20:33:42 +0000
+Valid-Until: Sat, 05 Jun 2027 20:33:42 +0000
+Description: ft (find tasks), https://noq0.github.io/find-tasks
+Label: find-tasks
+Origin: noq0
+Suite: stable
+MD5Sum:
+ dce14634f6f3e87c5537bdb16e5b4d9f              875 main/binary-all/Packages
+ 37512b0f40ba2c9dd5db7114f4c3656d              615 main/binary-all/Packages.gz
+SHA1:
+ 58faa8b549cac9d11959e6354e39ca0104190f6c              875 main/binary-all/Packages
+ 4f1cafec05b114c1ffc00496b946e8edc9bdc2fe              615 main/binary-all/Packages.gz
+SHA256:
+ dc7bd0511c539c1f1c152c4d2adf425e0a7697200b04b50a63387f576c1d5a2f              875 main/binary-all/Packages
+ 594444f5f023bc9b7f1196a6eb1e86a3f8950628225d7d2a0a1077a00524933e              615 main/binary-all/Packages.gz
+SHA512:
+ 1812e5021ddc785ffca13b785772068bb0d68d74c32bcdb9d82f23f4dbe2d8f13da7f5516a665780f6d8ef994c23c5c6a74213cf92413cb7c7c40095c0c9e8da              875 main/binary-all/Packages
+ 5210c945ac5f7fe43e672e8880dd991b8e8763d094edb3fd67ade914655e2f734619bf79359e0c0831679289f7ac4e015e2f424b531371e51253acefd97fc77c              615 main/binary-all/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQS7TPKVuttu+qvm3+LUsde/jC4B+gUCaxcYJgAKCRDUsde/jC4B
++iIwAQCmcDwNVzJRB1d6Z8azE2xXzl0g6j6V5TzjJQ8oNakXsQEAh5iVpPqXCeiw
+E4CJxIeM0d2Z+DPLqtD+ojJD3t+azAQ=
+=9W0J
+-----END PGP SIGNATURE-----

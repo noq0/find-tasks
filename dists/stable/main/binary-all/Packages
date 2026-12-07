@@ -1,0 +1,21 @@
+Package: ft
+Architecture: all
+Version: 0.3.0
+Priority: optional
+Section: utils
+Maintainer: noq0 <97968404+noq0@users.noreply.github.com>
+Installed-Size: 32
+Depends: bash, fzf (>= 0.45), perl
+Recommends: bat
+Filename: pool/main/f/ft/ft_0.3.0_all.deb
+Size: 10840
+MD5sum: 0e9d812f1e1a13ef89c0df224efeec7f
+SHA1: 6ccd665539e25257fcafc65a8aad86b86fb29a2e
+SHA256: a5d07f0887443133d9c25fa3ed91dfc8fef390382f99977a8b40358d061f85c6
+SHA512: 653efd7f37c68b0f83de2d6e6a39e6512fcfb56d1c8d8e66774a15b20afb996f1d81dfdc470a979907cea28a06355eb1ccb2016eeb31faf40379b5bbf2f1b5fd
+Homepage: https://github.com/noq0/find-tasks
+Description: liste interactive des tâches des fichiers tasks.md
+ ft lit les fichiers tasks.md d'un dossier et de ses sous-dossiers à chaque
+ lancement, sans index, et les affiche dans fzf : ouvrir une tâche dans
+ l'éditeur, la cocher, créer un sujet daté (ft -n).
+
