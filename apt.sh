@@ -48,6 +48,9 @@ for tag in $(gh release list --repo "$DEPOT" --json tagName --jq '.[].tagName');
 done
 
 # --- 2. Index : Packages, puis Release, puis InRelease signé. ---
+# Date limite : passé ce jour, apt refuse l'index (protège d'un index ancien rejoué).
+fin=$(date -u -d "+$VALIDITE_JOURS days" +%s)
+valid_until=$(LC_ALL=C date -u -R -d "@$fin")
 (
   cd "$SORTIE"
   apt-ftparchive packages pool > "$INDEX/Packages"
@@ -62,9 +65,7 @@ done
     -o APT::FTPArchive::Release::Components=main \
     -o "APT::FTPArchive::Release::Description=ft (find tasks), $URL" \
     release dists/stable > "$temp/Release"
-  # Date limite : passé ce jour, apt refuse l'index (protège d'un index ancien rejoué).
-  limite=$(LC_ALL=C date -u -R -d "+$VALIDITE_JOURS days")
-  sed -i "/^Date:/a Valid-Until: $limite" "$temp/Release"
+  sed -i "/^Date:/a Valid-Until: $valid_until" "$temp/Release"
   echo "Signature de l'index : toucher la YubiKey."
   gpg --local-user "$EMPREINTE!" --clearsign --output dists/stable/InRelease "$temp/Release"
 )
@@ -79,6 +80,44 @@ Components: main
 Signed-By: /usr/share/keyrings/find-tasks.asc
 EOF
 touch "$SORTIE/.nojekyll"   # GitHub Pages sert les fichiers tels quels
+
+# Page d'accueil, pour qui ouvre l'adresse du dépôt dans un navigateur.
+paquets=$(cd "$SORTIE/$POOL" && for deb in *.deb; do printf '<li><a href="%s/%s">%s</a></li>' "$POOL" "$deb" "$deb"; done)
+cat > "$SORTIE/index.html" <<EOF
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dépôt apt de ft (find-tasks)</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
+  pre, code { font: 14px/1.45 ui-monospace, monospace; background: #f6f8fa; border-radius: 6px; }
+  pre { padding: 1rem; overflow-x: auto; }
+  code { padding: .1em .3em; }
+  .note { color: #59636e; }
+</style>
+</head>
+<body>
+<h1>Dépôt apt de ft</h1>
+<p><strong>ft</strong> (find tasks) : liste interactive des tâches des fichiers <code>tasks.md</code>.
+Code, versions et documentation : <a href="https://github.com/$DEPOT">github.com/$DEPOT</a>.</p>
+
+<h2>Installation (Debian, Ubuntu)</h2>
+<pre>sudo curl -fsSLo /usr/share/keyrings/find-tasks.asc $URL/signing-key.asc
+gpg --show-keys /usr/share/keyrings/find-tasks.asc   # doit afficher $EMPREINTE
+sudo curl -fsSLo /etc/apt/sources.list.d/find-tasks.sources $URL/find-tasks.sources
+sudo apt update &amp;&amp; sudo apt install ft</pre>
+<p>Comparez l'empreinte affichée à celle du <a href="https://github.com/$DEPOT#readme">README</a> avant de continuer.
+apt n'accepte que cette clé pour ce dépôt, et refuse un index expiré.</p>
+
+<h2>Contenu</h2>
+<ul>$paquets</ul>
+<p class="note">Index signé le $(date -u +%F), valable jusqu'au $(date -u -d "@$fin" +%F).
+Clé de signature : <a href="signing-key.asc">signing-key.asc</a> (<code>$EMPREINTE</code>).</p>
+</body>
+</html>
+EOF
 echo "Dépôt construit dans $SORTIE (valable $VALIDITE_JOURS jours)."
 
 [ $publier = 1 ] || exit 0
