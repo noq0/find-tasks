@@ -50,16 +50,24 @@ jour. Ubuntu 24.04 fournit fzf 0.44, trop ancien.
 Depuis la source (archive signée d'une version) :
 
 ```sh
-gpg --import signing-key.asc   # empreinte D11BF51C7E807ACC3421E6AEDEC2DF9305387FF6
+gpg --import cles/*.asc   # clés du projet, voir AGENTS.md (0.3.0 : D11BF51C…)
 gpg --verify ft-0.3.0.tar.gz.asc ft-0.3.0.tar.gz
 tar xzf ft-0.3.0.tar.gz && cd ft-0.3.0
 sudo make install            # PREFIX=/usr/local par défaut
 ```
 
-Un dépôt apt signé est prévu, pour Ubuntu. Sous Debian, installer le `.deb`
-de la version à la main (`sudo apt install ./ft_0.3.0_all.deb`, après
-vérification de `SHA256SUMS`) : l'apt de Debian vérifie avec `sqv` compilé
-avec Nettle, qui ne gère pas la courbe brainpoolP256r1 de la clé.
+### Dépôt apt (Debian, Ubuntu)
+
+```sh
+sudo curl -fsSLo /usr/share/keyrings/find-tasks.asc https://noq0.github.io/find-tasks/signing-key.asc
+gpg --show-keys /usr/share/keyrings/find-tasks.asc   # doit afficher BB4CF295BADB6EFAABE6DFE2D4B1D7BF8C2E01FA
+sudo curl -fsSLo /etc/apt/sources.list.d/find-tasks.sources https://noq0.github.io/find-tasks/find-tasks.sources
+sudo apt update && sudo apt install ft
+```
+
+Les mises à jour arrivent ensuite avec `apt upgrade`. apt n'accepte que la
+clé du projet pour ce dépôt (`Signed-By`) et refuse un index de plus de 180
+jours (`Valid-Until`).
 
 ## Sécurité
 

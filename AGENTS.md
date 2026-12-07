@@ -48,7 +48,9 @@ Règles décidées le 2026-12-07. Oracle : Debian UpstreamGuide
    ni force-push ni suppression), commits et tags signés **à la main**
    (`git commit -S`, ou tous les commits non poussés d'un coup, voir plus
    bas).
-4. Dépôt apt signé sur GitHub Pages (`signed-by=`, `Valid-Until`).
+4. Dépôt apt signé sur GitHub Pages (`signed-by=`, `Valid-Until`) :
+   `./apt.sh --publier` après chaque version, **et au moins tous les 180
+   jours** (sinon l'index expire et `apt update` refuse le dépôt).
 5. Aucun outil de construction téléchargé hors de l'archive de la
    distribution.
 6. **Aucune dépendance embarquée.** `Depends: bash, fzf (>= 0.45), perl`,
@@ -81,16 +83,28 @@ l'adresse noreply GitHub, réglée dans `build.sh` et `git config` du dépôt.
 
 | | |
 |---|---|
-| Empreinte | `D11BF51C7E807ACC3421E6AEDEC2DF9305387FF6` |
+| Empreinte | `BB4CF295BADB6EFAABE6DFE2D4B1D7BF8C2E01FA` |
 | Identité | `noq0 <97968404+noq0@users.noreply.github.com>` |
-| Algorithme | brainpoolP256r1 : accepté par gpg, `gpgv`, GitHub et le `sqv` d'Ubuntu 26.04 (OpenSSL) ; **refusé par le `sqv` de Debian trixie (Nettle)**, testé le 2026-12-07 : dépôt apt pour Ubuntu seulement, choix assumé |
+| Algorithme | ed25519 (chiffrement cv25519) |
 | Support | YubiKey 5C NFC FIPS, générée sur la clé, sans copie |
 | Expiration | 2028-12-06 (à prolonger avant : `gpg --quick-set-expire`) |
-| Clé publique | `signing-key.asc` (dépôt) et compte GitHub |
+| Clé publique | `signing-key.asc` (dépôt et dépôt apt), `cles/`, compte GitHub |
+
+Clés retirées, gardées dans `cles/` pour vérifier ce qu'elles ont signé (ne
+jamais les révoquer « sans motif » : gpg invaliderait ces signatures). Sur
+GitHub, elles peuvent être retirées du compte : la vérification faite au
+moment du push reste acquise.
+
+| Empreinte | Algorithme | Signé | Retirée |
+|---|---|---|---|
+| `D11BF51C7E807ACC3421E6AEDEC2DF9305387FF6` | brainpoolP256r1 | commits jusqu'à `c4d4565`, tag et version 0.3.0 | 2026-12-07 : l'apt de Debian (`sqv` + Nettle) la refuse, celui d'Ubuntu l'avertit faible et la refusera au 2028-02-01. Secret détruit (réinitialisation OpenPGP de la YubiKey), d'où pas de révocation. |
 
 - Pas de copie de la clé secrète : si la YubiKey est perdue, révoquer avec
   le certificat de révocation (conservé hors ligne), en créer une nouvelle,
-  remplacer `signing-key.asc` et la clé du compte GitHub.
+  remplacer `signing-key.asc`, ajouter la nouvelle dans `cles/` et sur le
+  compte GitHub.
+- Algorithme : ed25519. Ni brainpool (refusé par apt), ni RSA 2048 (apt le
+  refusera en 2030) : voir `/usr/share/apt/default-sequoia.config`.
 - Ne jamais réinitialiser toute la YubiKey ni sa partie PIV : elle porte
   aussi une autre clé (emplacement PIV 9A).
 - GNOME (`gsd-smartcard`) garde la YubiKey : `~/.gnupg/scdaemon.conf`

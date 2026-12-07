@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v shellcheck >/dev/null || { echo "shellcheck manquant (sudo apt install shellcheck)." >&2; exit 1; }
-shellcheck -s bash ft build.sh tests/*.sh && echo "shellcheck : OK"
+shellcheck -s bash ft build.sh apt.sh tests/*.sh && echo "shellcheck : OK"
 bash -n ft
 man --warnings -l ft.1 >/dev/null && echo "manuel : OK"
 tests/pieges.sh
