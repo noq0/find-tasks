@@ -68,7 +68,7 @@ shell (git) dans un dépôt hostile : voir `man ft`, section SÉCURITÉ.
 ## Développement
 
 ```sh
-tests/run.sh          # shellcheck, fichiers piégés, fuzzing du titre de ft -n
+tests/run.sh          # shellcheck, fichiers piégés, fuzzing, raccourcis (tmux)
 ./build.sh --essai    # tarball + .deb d'essai dans dist/essai/
 ```
 

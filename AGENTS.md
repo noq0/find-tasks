@@ -5,6 +5,14 @@ de configuration : tout est relu à chaque lancement.
 
 ## Code
 
+- **Le code doit être facile à lire et à comprendre.** Fonctions courtes au
+  nom qui dit ce qu'elles font, noms de variables en clair (pas de lettre
+  seule), un commentaire pour chaque « pourquoi » qui ne se voit pas, perl
+  écrit sur plusieurs lignes commentées plutôt qu'en une ligne dense, pas de
+  shell échappé dans des chaînes quand une sous-commande interne suffit.
+- **Pas de code mort** : chaque fonction, variable, option et sous-commande
+  a un appelant dans le code livré (un appel par les seuls tests ne compte
+  pas). Ce qui ne sert plus est supprimé, pas commenté.
 - bash, avec `set -euo pipefail` ; perl limité aux modules du cœur
   (`Encode` compris, fourni par le paquet `perl`).
 - Le texte de l'aide est l'en-tête du script (`ft -h` l'affiche) : le tenir à
@@ -21,7 +29,8 @@ de configuration : tout est relu à chaque lancement.
 
 `tests/run.sh` avant chaque commit qui touche `ft` : shellcheck sans
 remarque, `tests/pieges.sh` (fichiers piégés), `tests/fuzz_new.sh` (titre de
-`ft -n`). **Un nouveau cas trouvé = un nouveau test.**
+`ft -n`), `tests/touches.sh` (raccourcis dans le vrai fzf, piloté par tmux :
+chaque état, puis séquences de touches aléatoires). **Un nouveau cas trouvé = un nouveau test.**
 
 ## Publication
 

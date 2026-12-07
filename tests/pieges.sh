@@ -14,6 +14,9 @@ verifier() { local nom=$1; shift; if "$@"; then ok; else ko "$nom"; fi; }
 propre() { perl -CO -MEncode -0777 -ne '$_ = Encode::decode("UTF-8", $_); s/\e\[[0-9;]*m//g; exit(/[^\P{Cc}\t\n]|[\x{202A}-\x{202E}\x{2066}-\x{2069}]/ ? 1 : 0)'; }
 export -f propre
 
+# Liste telle que fzf la recharge : mode lu dans un fichier, pas de tâche gardée.
+lister() { echo "$1" > "$T/mode"; "$FT" --recharger "$T/mode" "$2" /dev/null; }
+
 mkdir -p "$T/bin" "$T/r"
 cat > "$T/bin/fzf" <<'F'
 #!/bin/sh
@@ -37,14 +40,14 @@ for d in "tab"$'\t'"x" "esc"$'\e'"]0;titre"$'\a' "c1"$'\xc2\x9b'"31m" "bidi"$'�
 mkdir -p "$R/20261202 - texte"
 printf -- '- [ ] osc52 \e]52;c;cm0gLXJmIH4K\a fin\n- [ ] titre \e]0;pwn\a\n- [ ] csi \e[2J\e[H efface\n- [ ] c1 \xc2\x9b2J\n- [ ] bidi ‮abc\n- [ ] cr \rretour\n- [ ] tab\tdans\ttexte\n- [ ] octets \xff\x9b\xfe\n' > "$R/20261202 - texte/tasks.md"
 
-liste=$("$FT" --lister toutes "$R")
+liste=$(lister toutes "$R")
 verifier "liste : 3 champs par ligne"         awk -F'\t' 'NF!=3{exit 1}' <<< "$liste"
 verifier "liste : chaque fichier sous la racine, absolu" awk -F'\t' -v r="$R/" 'index($1,r)!=1{exit 1}' <<< "$liste"
 verifier "liste : piège retour ligne ignoré"  bash -c '! grep -q "piège retour ligne" <<< "$1"' _ "$liste"
 verifier "liste : noms piégés ignorés"        bash -c '! grep -q "piège nom" <<< "$1"' _ "$liste"
 verifier "liste : sans caractère de contrôle" propre <<< "$liste"
 verifier "liste : 6 tâches saines (toutes)"   test "$(grep -c "20261201 - sain/tasks.md" <<< "$liste")" = 6
-verifier "liste : 2 ouvertes saines"          test "$("$FT" --lister ouvertes "$R" | grep -c "20261201 - sain/tasks.md")" = 2
+verifier "liste : 2 ouvertes saines"          test "$(lister ouvertes "$R" | grep -c "20261201 - sain/tasks.md")" = 2
 verifier "liste : 8 tâches du texte piégé"    test "$(grep -c "20261202 - texte/tasks.md" <<< "$liste")" = 8
 verifier "liste : texte gardé autour"         grep -q "osc52 .*fin" <<< "$liste"
 verifier "liste : plus récent en tête"        bash -c 'head -1 <<< "$1" | grep -q 20261202' _ "$liste"

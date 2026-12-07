@@ -18,8 +18,13 @@ est figée (voir AGENTS.md).
   - Ctrl-D : dossier vérifié sous le dossier de départ.
 - Corrigé : un octet hors UTF-8 dans un `tasks.md` vidait la liste ; grep
   sautait des lignes d'un fichier pris pour binaire.
+- Corrigé : chaque Ctrl-D laissait un dossier d'état dans
+  `$XDG_RUNTIME_DIR` (le shell remplaçait ft avant le nettoyage).
 - Version minimale de fzf (0.45) vérifiée au démarrage.
-- Tests : `tests/run.sh` (shellcheck, fichiers piégés, fuzzing).
+- Code réécrit pour la lisibilité (blocs nommés, sous-commandes internes
+  au lieu de shell échappé dans les actions fzf), sans code mort.
+- Tests : `tests/run.sh` (shellcheck, fichiers piégés, fuzzing du titre,
+  raccourcis dans le vrai fzf piloté par tmux).
 
 ## 0.2.0 (2026-11)
 

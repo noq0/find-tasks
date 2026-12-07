@@ -27,207 +27,364 @@
 # contrôle (pas de séquence d'échappement envoyée au terminal).
 set -euo pipefail
 
-PROFONDEUR=2   # niveaux de sous-dossiers lus sous le dossier de départ
-FICHIER=tasks.md
-SOI=$(readlink -f "$0")
+# =============================================================================
+# Réglages
+# =============================================================================
+
 VERSION=0.3.0
-FZF_MIN=0.45   # action transform
+FICHIER=tasks.md   # nom des fichiers de tâches
+PROFONDEUR=2       # niveaux de sous-dossiers lus sous le dossier de départ
+FZF_MIN=0.45       # première version de fzf avec l'action « transform »
+SOI=$(readlink -f "$0")   # ce script, rappelé par fzf pour les sous-commandes internes
 
-# Caractères retirés de tout ce qui est affiché ou écrit : contrôles C0/C1 (dont ESC), sauts de
-# ligne Unicode, marques et contrôles bidirectionnels, BOM. Classe perl, pour perl -CSD.
-CTRL='[\p{Cc}\p{Zl}\p{Zp}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]'
-
-# Début de ligne d'une tâche, pour bash ([[ =~ ]]) ; perl utilise la même forme.
+# Début de ligne d'une tâche : espaces, puis « - », « * » ou « + » facultatifs, puis la case.
+# Le groupe 2 est la marque : vide = ouverte, x/X = faite, -/na = annulée.
 RE_TACHE='^[[:space:]]*([-*+][[:space:]]+)?\[[[:space:]]*(x|X|-|na|NA)?[[:space:]]*\]'
 
+# Caractères jamais affichés ni écrits (expression perl) : contrôles C0 et C1 (dont ESC),
+# sauts de ligne Unicode, marques et contrôles bidirectionnels, BOM.
+CTRL='[\p{Cc}\p{Zl}\p{Zp}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]'
+
+# =============================================================================
+# Petits outils
+# =============================================================================
+
+erreur() { echo "ft : $*" >&2; }
+
+# Affiche l'en-tête de ce script, sans les « # ».
 aide() { sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "$SOI"; }
 
-# --- Liste : « fichier TAB ligne TAB affichage », dossiers les plus récents en tête. ---
-# gardees : tâches cochées depuis la dernière saisie (« fichier TAB ligne »), encore affichées.
-lister() {
-  local mode=$1 racine=$2 gardees=${3:-/dev/null}
-  # find + grep (présents partout) : « fichier NUL ligne:texte », sûr avec tout nom de dossier.
-  # Chemins avec retour à la ligne exclus dès find (ils casseraient la lecture ligne à ligne).
-  # grep -a : un fichier avec des octets hors UTF-8 ou NUL serait pris pour binaire, lignes perdues.
-  find "$racine" -maxdepth $((PROFONDEUR + 1)) -name "$FICHIER" -type f ! -path $'*\n*' -print0 2>/dev/null |
-  xargs -0 -r grep -anHZE --color=never -- "$RE_TACHE" 2>/dev/null |
-  # Entrée lue en octets et décodée ici : un octet hors UTF-8 ne doit pas arrêter perl.
-  FT_MODE=$mode FT_RACINE=$racine FT_GARDEES=$gardees FT_CTRL=$CTRL perl -CO -MEncode -ne '
-    BEGIN { $ctrl = qr/$ENV{FT_CTRL}/; $racine = Encode::decode("UTF-8", $ENV{FT_RACINE});
-            if (open my $g, "<", $ENV{FT_GARDEES}) { chomp(my @k = <$g>); %garde = map { Encode::decode("UTF-8", $_) => 1 } @k } }
+# Texte à afficher ou à écrire, lu sur l'entrée : chaque caractère de CTRL devient une espace,
+# un octet hors UTF-8 devient « � ». Les fins de ligne sont gardées.
+nettoyer() {
+  FT_CTRL=$CTRL perl -CO -MEncode -pe '
+    $_ = Encode::decode("UTF-8", $_);
     chomp;
-    my ($f, $reste) = split /\0/, $_, 2;
-    defined $reste or next;
-    # Chemin piégé (tabulation, ESC…) ou hors UTF-8 (le décoder avec perte ouvrirait un autre fichier) : ignoré.
-    $f = eval { Encode::decode("UTF-8", $f, Encode::FB_CROAK | Encode::LEAVE_SRC) };
-    defined $f && $f !~ $ctrl or next;
-    my ($n, $t) = split /:/, Encode::decode("UTF-8", $reste), 2;
-    $t =~ s/$ctrl/ /g;
-    $t =~ /^\s*(?:[-*+]\s+)?\[\s*(x|X|-|na|NA)?\s*\]\s*(?:-\s+)?(.*)$/ or next;
-    my ($marque, $corps) = ($1, $2);
-    my $etat = !defined $marque ? "o" : ($marque =~ /^x$/i ? "f" : "a");
-    next if $ENV{FT_MODE} eq "ouvertes" && $etat ne "o" && !$garde{"$f\t$n"};
-    (my $dossier = $f) =~ s{/[^/]*$}{};
-    (my $rel = $dossier) =~ s{^\Q$racine\E/?}{};
-    $rel = ($racine =~ m{([^/]+)/*$})[0] if $rel eq "";
-    $rel =~ s/^(\d{8}) - /$1  /;          # « 20261102 - thème » → « 20261102  thème »
-    $rel = substr($rel, 0, 40) . "…" if length($rel) > 41;
-    my %case = (o => "\e[1m[ ]\e[0m", f => "\e[32m[x]\e[0m", a => "\e[90m[-]\e[0m");
-    my $texte = $etat eq "o" ? $corps : "\e[90m$corps\e[0m";
-    push @l, [$dossier, $n, sprintf("%s\t%s\t\e[36m%-41s\e[0m %s %s", $f, $n, $rel, $case{$etat}, $texte)];
-    END { print "$_->[2]\n" for sort { $b->[0] cmp $a->[0] || $a->[1] <=> $b->[1] } @l }
+    s/$ENV{FT_CTRL}/ /g;
+    $_ .= "\n";
   '
 }
 
-# --- Aperçu : le fichier, la ligne de la tâche en surbrillance, contrôles retirés. ---
-# Texte qui sera affiché ou écrit : caractères de contrôle → espace (tabulations comprises).
-# Octets hors UTF-8 → « � » (Encode, module du cœur de perl).
-nettoyer() { FT_CTRL=$CTRL perl -CO -MEncode -pe '$_ = Encode::decode("UTF-8", $_); chomp; s/$ENV{FT_CTRL}/ /g; $_ .= "\n"'; }
+# Comme nettoyer, puis tout sur une ligne : espaces et sauts de ligne réduits à une espace,
+# pas d'espace au début ni à la fin. Sert aux titres (ft -n) et aux tâches ajoutées (ft -a).
+nettoyer_ligne() {
+  nettoyer | perl -0777 -CSD -pe 's/\s+/ /g; s/^ //; s/ $//'
+}
+
+# Vrai si le chemin est en UTF-8 valide et sans caractère de CTRL.
+chemin_sur() {
+  FT_CHEMIN=$1 FT_CTRL=$CTRL perl -MEncode -e '
+    my $chemin = eval { Encode::decode("UTF-8", $ENV{FT_CHEMIN}, Encode::FB_CROAK) };
+    exit(defined $chemin && $chemin !~ /$ENV{FT_CTRL}/ ? 0 : 1);
+  '
+}
+
+# =============================================================================
+# Liste des tâches
+# =============================================================================
+
+# Écrit une ligne par tâche : « fichier TAB numéro de ligne TAB texte affiché ».
+# fzf affiche le 3e champ et passe les deux premiers aux actions ({1}, {2}).
+#   mode    : « ouvertes » ou « toutes »
+#   racine  : dossier de départ
+#   gardees : fichier des tâches cochées depuis la dernière saisie (« fichier TAB ligne ») ;
+#             en mode « ouvertes », elles restent affichées.
+lister() {
+  local mode=$1 racine=$2 gardees=${3:-/dev/null}
+
+  # 1. Les fichiers de tâches. Un chemin avec retour à la ligne est écarté tout de suite :
+  #    il casserait la lecture ligne à ligne plus bas.
+  find "$racine" -maxdepth $((PROFONDEUR + 1)) -name "$FICHIER" -type f ! -path $'*\n*' -print0 2>/dev/null |
+
+  # 2. Leurs lignes de tâche, sous la forme « fichier NUL numéro:texte ».
+  #    -a : un fichier avec des octets hors UTF-8 serait sinon pris pour binaire, lignes perdues.
+  xargs -0 -r grep -anHZE --color=never -- "$RE_TACHE" 2>/dev/null |
+
+  # 3. Mise en forme et tri, en perl. L'entrée est lue en octets et décodée ici :
+  #    un octet hors UTF-8 ne doit pas arrêter perl.
+  FT_MODE=$mode FT_RACINE=$racine FT_GARDEES=$gardees FT_CTRL=$CTRL perl -CO -MEncode -ne '
+    BEGIN {
+      $ctrl   = qr/$ENV{FT_CTRL}/;
+      $racine = Encode::decode("UTF-8", $ENV{FT_RACINE});
+      if (open my $g, "<", $ENV{FT_GARDEES}) {
+        while (<$g>) { chomp; $gardee{ Encode::decode("UTF-8", $_) } = 1 }
+      }
+      # Case affichée selon l état : o = ouverte, f = faite, a = annulée.
+      %case = (o => "\e[1m[ ]\e[0m", f => "\e[32m[x]\e[0m", a => "\e[90m[-]\e[0m");
+    }
+
+    chomp;
+    my ($fichier, $reste) = split /\0/, $_, 2;
+    next unless defined $reste;
+
+    # Chemin hors UTF-8 ou avec un caractère de contrôle : ignoré. (Le décoder avec perte
+    # donnerait un autre chemin que le vrai : on ouvrirait un autre fichier.)
+    $fichier = eval { Encode::decode("UTF-8", $fichier, Encode::FB_CROAK | Encode::LEAVE_SRC) };
+    next unless defined $fichier && $fichier !~ $ctrl;
+
+    my ($ligne, $texte) = split /:/, Encode::decode("UTF-8", $reste), 2;
+    $texte =~ s/$ctrl/ /g;
+
+    # Marque de la case et texte de la tâche (sans le « - » facultatif qui suit la case).
+    $texte =~ /^\s*(?:[-*+]\s+)?\[\s*(x|X|-|na|NA)?\s*\]\s*(?:-\s+)?(.*)$/ or next;
+    my ($marque, $corps) = ($1, $2);
+    my $etat = !defined $marque ? "o" : $marque =~ /^x$/i ? "f" : "a";
+    next if $ENV{FT_MODE} eq "ouvertes" && $etat ne "o" && !$gardee{"$fichier\t$ligne"};
+
+    # Dossier affiché : relatif à la racine, « 20261102 - thème » → « 20261102  thème »,
+    # coupé à 41 caractères.
+    (my $dossier = $fichier) =~ s{/[^/]*$}{};
+    (my $affiche = $dossier) =~ s{^\Q$racine\E/?}{};
+    $affiche = ($racine =~ m{([^/]+)/*$})[0] if $affiche eq "";
+    $affiche =~ s/^(\d{8}) - /$1  /;
+    $affiche = substr($affiche, 0, 40) . "…" if length($affiche) > 41;
+
+    $corps = "\e[90m$corps\e[0m" if $etat ne "o";   # tâches faites ou annulées en gris
+    push @taches, [$dossier, $ligne,
+      sprintf("%s\t%s\t\e[36m%-41s\e[0m %s %s", $fichier, $ligne, $affiche, $case{$etat}, $corps)];
+
+    # Dossiers les plus récents (nom le plus grand) en tête, puis ordre du fichier.
+    END { print "$_->[2]\n" for sort { $b->[0] cmp $a->[0] || $a->[1] <=> $b->[1] } @taches }
+  '
+}
+
+# Aperçu : le fichier nettoyé, la ligne de la tâche en surbrillance (avec bat s'il est là).
 apercu() {
-  local f=$1 n=$2 bat
+  local fichier=$1 ligne=$2 bat
   bat=$(command -v bat || command -v batcat || true)
   if [ -n "$bat" ]; then
-    nettoyer < "$f" | "$bat" --style=numbers --color=always --language=markdown --highlight-line "$n"
+    nettoyer < "$fichier" | "$bat" --style=numbers --color=always --language=markdown --highlight-line "$ligne"
   else
-    nettoyer < "$f" | FT_LIGNE=$n perl -ne 'printf($. == $ENV{FT_LIGNE} ? "\e[7m%4d %s\e[0m" : "%4d %s", $., $_)'
+    nettoyer < "$fichier" | FT_LIGNE=$ligne perl -ne '
+      my $format = $. == $ENV{FT_LIGNE} ? "\e[7m%4d %s\e[0m" : "%4d %s";
+      printf $format, $., $_;
+    '
   fi
 }
 
-# --- Ctrl-Espace : ouverte → faite ; faite ou annulée → ouverte. ---
-basculer() {
-  local f=$1 n=$2 ligne
-  ligne=$(sed -n "${n}p" "$f")
-  # Fichier modifié depuis l'affichage (ligne déplacée) : ne rien toucher.
-  [[ $ligne =~ $RE_TACHE ]] || return 0
-  FT_LIGNE=$n perl -i -pe '
-    s{^(\s*(?:[-*+]\s+)?)\[\s*(x|X|-|na|NA)?\s*\]}{$1 . (defined $2 ? "[ ]" : "[x]")}e
-      if $. == $ENV{FT_LIGNE}' "$f"
+# Ctrl-Espace : coche une tâche ouverte, décoche une tâche faite ou annulée. Seuls les crochets
+# de cette ligne changent. La tâche est notée dans « gardees » pour rester affichée.
+cocher() {
+  local fichier=$1 ligne=$2 gardees=$3
+  # Si la ligne n'est plus une tâche (fichier modifié depuis l'affichage), ne rien toucher.
+  [[ $(sed -n "${ligne}p" "$fichier") =~ $RE_TACHE ]] || return 0
+  FT_LIGNE=$ligne perl -i -pe '
+    if ($. == $ENV{FT_LIGNE}) {
+      s{^(\s*(?:[-*+]\s+)?)\[\s*(x|X|-|na|NA)?\s*\]}{$1 . (defined $2 ? "[ ]" : "[x]")}e;
+    }
+  ' "$fichier"
+  printf '%s\t%s\n' "$fichier" "$ligne" >> "$gardees"
 }
 
-# --- ft -a : ajout au tasks.md du dossier courant. ---
+# Ctrl-T : passe le mode enregistré dans son fichier de « ouvertes » à « toutes », et retour.
+changer_mode() {
+  local fichier_mode=$1
+  if [ "$(cat "$fichier_mode")" = ouvertes ]; then
+    echo toutes > "$fichier_mode"
+  else
+    echo ouvertes > "$fichier_mode"
+  fi
+}
+
+# =============================================================================
+# ft -a : ajouter une tâche
+# =============================================================================
+
 ajouter() {
-  local texte f=./$FICHIER
-  texte=$(nettoyer_titre <<< "$1")   # pas de saut de ligne : une seule tâche ajoutée
-  [ -n "$texte" ] || { echo "ft -a : texte de la tâche manquant." >&2; exit 2; }
-  # Fichier sans retour à la ligne final : en ajouter un, la tâche irait sinon au bout de la dernière ligne.
-  [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && echo >> "$f"
-  printf -- '- [ ] %s\n' "$texte" >> "$f"
-  echo "Ajouté à $(readlink -f "$f") : - [ ] $texte"
+  local fichier=./$FICHIER texte
+  texte=$(nettoyer_ligne <<< "$1")   # une seule ligne : une seule tâche ajoutée
+  [ -n "$texte" ] || { erreur "-a : texte de la tâche manquant."; exit 2; }
+  # Si le fichier ne finit pas par un retour à la ligne, en ajouter un :
+  # sinon la tâche se collerait au bout de la dernière ligne.
+  if [ -s "$fichier" ] && [ -n "$(tail -c1 "$fichier")" ]; then
+    echo >> "$fichier"
+  fi
+  printf -- '- [ ] %s\n' "$texte" >> "$fichier"
+  echo "Ajouté à $(readlink -f "$fichier") : - [ ] $texte"
 }
 
-# --- ft -n : titre saisi → « AAAAMMJJ - titre »/tasks.md sous la racine. ---
-# Le titre est nettoyé (caractères de contrôle et sauts de ligne → espace, espaces réduits) ;
-# « / » ou un nom trop long fait redemander le titre. Titre vide, Ctrl-D : abandon sans rien créer.
-# Dossier et fichier déjà là : repris tels quels, sans message.
-nettoyer_titre() { nettoyer | perl -0777 -CSD -pe 's/\s+/ /g; s/^ //; s/ $//'; }
-nouveau() {
-  local racine=$1 brut titre nom dossier f
-  while :; do
-    IFS= read -r -e -p "Titre : " brut || { echo; exit 0; }
-    # Octets hors UTF-8 (collage) : perl les rendrait illisibles, on redemande.
-    if ! iconv -f UTF-8 -t UTF-8 <<< "$brut" >/dev/null 2>&1; then
-      echo "Titre illisible (caractères non UTF-8), recommencez." >&2; continue
+# =============================================================================
+# ft -n : nouveau sujet
+# =============================================================================
+
+# Demande un titre jusqu'à en avoir un utilisable, et l'écrit sur la sortie.
+# Titre vide ou Ctrl-D : abandon, renvoie 1. (Appelée dans $(…), un exit ne quitterait que
+# le sous-shell : c'est l'appelant qui s'arrête.)
+demander_titre() {
+  local saisie titre nom
+  while true; do
+    IFS= read -r -e -p "Titre : " saisie || { echo >&2; return 1; }
+
+    if ! iconv -f UTF-8 -t UTF-8 <<< "$saisie" >/dev/null 2>&1; then
+      echo "Titre illisible (caractères non UTF-8), recommencez." >&2
+      continue
     fi
-    titre=$(nettoyer_titre <<< "$brut")
-    [ -n "$titre" ] || exit 0
+
+    titre=$(nettoyer_ligne <<< "$saisie")
+    [ -n "$titre" ] || return 1
+
     if [[ $titre == */* ]]; then
-      echo "« / » n'est pas possible dans un nom de dossier, recommencez." >&2; continue
+      echo "« / » n'est pas possible dans un nom de dossier, recommencez." >&2
+      continue
     fi
-    nom="$(date +%Y%m%d) - $titre"
-    # Limite d'un nom de dossier : 255 octets.
+
+    # Un nom de dossier fait au plus 255 octets, préfixe « AAAAMMJJ - » compris (11 octets).
+    nom="00000000 - $titre"
     if [ "$(printf '%s' "$nom" | wc -c)" -gt 255 ]; then
-      echo "Titre trop long ($(printf '%s' "$titre" | wc -c) octets, 244 au plus), recommencez." >&2; continue
+      echo "Titre trop long ($(printf '%s' "$titre" | wc -c) octets, 244 au plus), recommencez." >&2
+      continue
     fi
-    break
+
+    printf '%s' "$titre"
+    return
   done
-  dossier=$racine/$nom f=$dossier/$FICHIER
-  mkdir -p -- "$dossier" 2>/dev/null && { [ -e "$f" ] || : > "$f"; } 2>/dev/null && [ -f "$f" ] || {
-    echo "ft : impossible de créer $f." >&2; exit 1; }
-  # $EDITOR peut contenir des options (« code -w ») : découpé exprès, sans expansion de motifs.
-  local IFS=$' \t\n'; set -f
-  $editeur "$f" || true
+}
+
+# Crée racine/« AAAAMMJJ - titre »/tasks.md (vide), ou reprend ce qui existe déjà, sans message,
+# puis l'ouvre dans l'éditeur. La liste s'ouvre ensuite, comme pour ft sans option.
+nouveau() {
+  local racine=$1 titre dossier fichier
+  titre=$(demander_titre) || exit 0   # abandon : rien n'est créé
+  dossier="$racine/$(date +%Y%m%d) - $titre"
+  fichier=$dossier/$FICHIER
+
+  mkdir -p -- "$dossier" 2>/dev/null || true
+  [ -e "$fichier" ] || : > "$fichier" 2>/dev/null || true
+  if [ ! -f "$fichier" ]; then
+    erreur "impossible de créer $fichier."
+    exit 1
+  fi
+
+  ouvrir_dans_editeur "$fichier"
+}
+
+# $EDITOR peut contenir des options (« code -w ») : il est découpé en mots, exprès,
+# mais sans développer les motifs (* ?).
+ouvrir_dans_editeur() {
+  local IFS=$' \t\n'
+  set -f
+  $editeur "$@" || true
   set +f
 }
 
-# Sous-commandes internes, appelées par fzf (rechargement, aperçu, Ctrl-Espace).
+# =============================================================================
+# Démarrage
+# =============================================================================
+
+verifier_dependances() {
+  local outil version
+  for outil in fzf grep find perl; do
+    if ! command -v "$outil" >/dev/null; then
+      erreur "$outil n'est pas installé (sudo apt install $outil)."
+      exit 1
+    fi
+  done
+  version=$(fzf --version | grep -oE '^[0-9]+(\.[0-9]+)+' || true)
+  # sort -V range les versions : la plus petite des deux doit être FZF_MIN.
+  if [ "$(printf '%s\n' "$FZF_MIN" "${version:-0}" | sort -V | head -1)" != "$FZF_MIN" ]; then
+    erreur "fzf $FZF_MIN ou plus est nécessaire, version trouvée : ${version:-inconnue}."
+    echo "     Mettre fzf à jour (paquet de la distribution plus récent, ou https://github.com/junegunn/fzf)." >&2
+    exit 1
+  fi
+}
+
+# Sous-commandes internes (appelées par fzf), puis options.
 creer=0
 case "${1:-}" in
-  --lister)   lister "$2" "$3"; exit ;;
-  # Rechargement : mode lu dans son fichier, tâches cochées gardées affichées.
-  --recharger) lister "$(cat "$2")" "$3" "$4"; exit ;;
-  --apercu)   apercu "$2" "$3"; exit ;;
-  --basculer) basculer "$2" "$3"; exit ;;
-  -a)         ajouter "${2:-}"; exit ;;
-  -n|--new)   creer=1; shift ;;
-  -h|--help)  aide; exit ;;
-  -V|--version) echo "ft $VERSION"; exit ;;
-  -*)         echo "Option inconnue : $1 (ft -h)" >&2; exit 2 ;;
+  --recharger)     lister "$(cat "$2")" "$3" "$4"; exit ;;   # mode lu dans son fichier
+  --apercu)        apercu "$2" "$3"; exit ;;
+  --cocher)        cocher "$2" "$3" "$4"; exit ;;
+  --changer-mode)  changer_mode "$2"; exit ;;
+  -a)              ajouter "${2:-}"; exit ;;
+  -n|--new)        creer=1; shift ;;
+  -h|--help)       aide; exit ;;
+  -V|--version)    echo "ft $VERSION"; exit ;;
+  -*)              erreur "option inconnue : $1 (ft -h)"; exit 2 ;;
 esac
 
-for c in fzf grep find perl; do
-  command -v "$c" >/dev/null || { echo "ft : $c n'est pas installé (sudo apt install $c)." >&2; exit 1; }
-done
-v=$(fzf --version | grep -oE '^[0-9]+(\.[0-9]+)+' || true)
-if [ "$(printf '%s\n' "$FZF_MIN" "${v:-0}" | sort -V | head -1)" != "$FZF_MIN" ]; then
-  echo "ft : fzf $FZF_MIN ou plus est nécessaire, version trouvée : ${v:-inconnue}." >&2
-  echo "     Mettre fzf à jour (paquet de la distribution plus récent, ou https://github.com/junegunn/fzf)." >&2
-  exit 1
-fi
+verifier_dependances
 
 racine=$(readlink -f "${1:-.}")
-[ -d "$racine" ] || { echo "ft : ${racine@Q} n'est pas un dossier." >&2; exit 2; }
-# Le chemin du dossier de départ entre dans chaque ligne de la liste : il doit être sans contrôle.
-if ! FT_R=$racine FT_CTRL=$CTRL perl -MEncode -e '
-     my $r = eval { Encode::decode("UTF-8", $ENV{FT_R}, Encode::FB_CROAK) }; exit(defined $r && $r !~ /$ENV{FT_CTRL}/ ? 0 : 1)'; then
-  echo "ft : chemin avec un caractère de contrôle ou hors UTF-8, non pris en charge : ${racine@Q}" >&2; exit 2
+if [ ! -d "$racine" ]; then
+  erreur "${racine@Q} n'est pas un dossier."
+  exit 2
 fi
+# Le chemin de départ entre dans chaque ligne de la liste : il doit être sûr lui aussi.
+if ! chemin_sur "$racine"; then
+  erreur "chemin avec un caractère de contrôle ou hors UTF-8, non pris en charge : ${racine@Q}"
+  exit 2
+fi
+
 editeur=${EDITOR:-nano}
-[ "$creer" = 1 ] && nouveau "$racine"
+shell_utilisateur=${SHELL:-bash}
+
+if [ "$creer" = 1 ]; then
+  nouveau "$racine"
+fi
+
+# =============================================================================
+# Liste interactive (fzf)
+# =============================================================================
 
 # État de la session, en mémoire ($XDG_RUNTIME_DIR), supprimé à la sortie :
-#   mode    : ouvertes / toutes, changé par Ctrl-T, relu à chaque rechargement ;
+#   mode    : « ouvertes » ou « toutes », changé par Ctrl-T ;
 #   gardees : tâches cochées par Ctrl-Espace, affichées jusqu'à la prochaine saisie.
 etat=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/ft.XXXXXX")
 trap 'rm -rf "$etat"' EXIT
 echo ouvertes > "$etat/mode"
 : > "$etat/gardees"
 
-q() { printf '%q' "$1"; }
-recharger="reload($(q "$SOI") --recharger $(q "$etat/mode") $(q "$racine") $(q "$etat/gardees"))"
-basculer_mode="execute-silent(m=\$(cat $(q "$etat/mode")); [ \"\$m\" = ouvertes ] && m=toutes || m=ouvertes; echo \$m > $(q "$etat/mode"))"
-# Saisie : les tâches cochées gardées disparaissent (rechargement seulement s'il y en a).
-oublier="execute-silent(: > $(q "$etat/gardees"))+$recharger"
+# Les actions de fzf sont des commandes shell. Chaque valeur y est mise entre guillemets
+# par « cite » (printf %q, la forme de bash) : fzf est donc lancé avec SHELL=bash.
+cite() { printf '%q' "$1"; }
+ft=$(cite "$SOI") mode=$(cite "$etat/mode") gardees=$(cite "$etat/gardees")
+
+recharger="reload($ft --recharger $mode $(cite "$racine") $gardees)"
+# À la première saisie après un Ctrl-Espace, les tâches gardées disparaissent de la liste.
+oublier_gardees="execute-silent(: > $gardees)+$recharger"
+afficher_mode="transform-prompt(sed 's/.*/✅ Tâches &  > /' $mode)"
 
 touches="Entrée ouvrir ($editeur) · Ctrl-Espace cocher/décocher · Ctrl-T ouvertes/toutes · Ctrl-D shell dans le dossier"
-liens=(
+actions=(
+  # Entrée : éditeur à la ligne de la tâche, puis liste relue.
   --bind "enter:execute($editeur +{2} {1})+$recharger"
-  --bind "ctrl-space:execute-silent($(q "$SOI") --basculer {1} {2} && printf '%s\t%s\n' {1} {2} >> $(q "$etat/gardees"))+$recharger"
-  --bind "change:transform:[ -s $(q "$etat/gardees") ] && printf '%s' $(q "$oublier") || true"
-  --bind "ctrl-t:$basculer_mode+$recharger+transform-prompt(cat $(q "$etat/mode") | sed 's/.*/✅ Tâches &  > /')"
+  # Ctrl-Espace : cocher ou décocher.
+  --bind "ctrl-space:execute-silent($ft --cocher {1} {2} $gardees)+$recharger"
+  # Saisie : oublier les tâches gardées, s'il y en a.
+  --bind "change:transform:[ -s $gardees ] && printf '%s' $(cite "$oublier_gardees") || true"
+  # Ctrl-T : ouvertes / toutes.
+  --bind "ctrl-t:execute-silent($ft --changer-mode $mode)+$recharger+$afficher_mode"
+  # Ctrl-D : quitter fzf avec la tâche choisie (shell ouvert plus bas).
   --bind "ctrl-d:accept"
   --bind "ctrl-j:preview-down,ctrl-k:preview-up"
 )
 
-# fzf lance les actions avec $SHELL : forcé à bash, les citations ci-dessus sont celles de bash
-# (printf %q). Le shell de l'utilisateur reste celui de Ctrl-D.
-shell_util=${SHELL:-bash}
-selection=$(lister ouvertes "$racine" | SHELL=$(command -v bash) fzf \
+choix=$(lister ouvertes "$racine" | SHELL=$(command -v bash) fzf \
   --ansi --delimiter=$'\t' --with-nth=3 --no-sort \
   --height=80% --layout=reverse --border \
   --prompt="✅ Tâches ouvertes  > " \
   --header="$racine + $PROFONDEUR niveaux de sous-dossiers, fichiers $FICHIER"$'\n'"$touches" \
-  --preview "$(q "$SOI") --apercu {1} {2}" \
+  --preview "$ft --apercu {1} {2}" \
   --preview-window="right:50%:wrap:+{2}/2" \
-  "${liens[@]}" || true)
+  "${actions[@]}" || true)
 
-# Ctrl-D : shell dans le dossier de la tâche.
-if [ -n "$selection" ]; then
-  dossier=$(dirname "$(cut -f1 <<< "$selection")")
-  [[ $dossier == "$racine" || $dossier == "$racine"/* ]] || { echo "ft : dossier hors de $racine." >&2; exit 1; }
-  echo "Tâche : $(cut -f1 <<< "$selection"):$(cut -f2 <<< "$selection")"
-  echo "Shell dans $dossier (exit pour revenir)"
-  # Ouvrir un shell dans un dépôt cloné revient à y faire cd : une invite qui lance git y lit sa
-  # configuration (voir le manuel, SÉCURITÉ).
-  cd "$dossier"
-  exec "$shell_util"
+# Échap : rien de choisi, fin.
+[ -n "$choix" ] || exit 0
+
+# Ctrl-D : shell de l'utilisateur dans le dossier de la tâche choisie.
+fichier=$(cut -f1 <<< "$choix")
+ligne=$(cut -f2 <<< "$choix")
+dossier=$(dirname "$fichier")
+if [[ $dossier != "$racine" && $dossier != "$racine"/* ]]; then
+  erreur "dossier hors de $racine."
+  exit 1
 fi
+echo "Tâche : $fichier:$ligne"
+echo "Shell dans $dossier (exit pour revenir)"
+# Comme un cd : dans un dépôt cloné, une invite qui lance git y lit sa configuration
+# (voir le manuel, SÉCURITÉ).
+cd "$dossier"
+# exec remplace ft : le nettoyage de fin (trap EXIT) ne se ferait pas, on le fait avant.
+rm -rf "$etat"
+trap - EXIT
+exec "$shell_utilisateur"
