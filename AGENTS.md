@@ -110,3 +110,20 @@ moment du push reste acquise.
 - GNOME (`gsd-smartcard`) garde la YubiKey : `~/.gnupg/scdaemon.conf`
   contient `disable-ccid` et `pcsc-shared`. Si gpg ne trouve plus la clé
   après l'avoir rebranchée : `gpgconf --kill scdaemon`.
+
+### Ce que la signature protège, et ses angles morts
+
+Analyse du 2026-12-07. Une machine qui a **déjà** la bonne clé (`Signed-By`)
+refuse une version altérée, même si GitHub (compte, dépôt, Pages) est
+compromis : un paquet ou un index modifié est rejeté (`Hash Sum mismatch`,
+testé), un faux index ne peut pas être signé (secret dans la YubiKey), un
+ancien index rejoué ne tient que jusqu'à son `Valid-Until` (180 jours : il
+bloque les mises à jour, il n'injecte rien).
+
+| Angle mort | Risque | Parade |
+|---|---|---|
+| 1. Premier abonnement | la clé, l'empreinte affichée et le README viennent tous de GitHub : un GitHub compromis avant l'abonnement substitue tout | postes de l'auteur : clé fournie par le rôle Ansible `ft` (clé USB), jamais téléchargée — **fait** ; autres : publier l'empreinte hors de GitHub — à décider |
+| 2. Poste de l'auteur au moment de signer | la signature dit « signé par noq0 », pas « code sain » : un commit malveillant récupéré, puis construit et signé, passe | `main` protégée (commits signés exigés, mais désactivable par qui tient le compte GitHub) ; refuser localement les commits non signés au pull (`git config merge.verifySignatures true`) — à faire |
+| 3. Téléchargement direct | archive ou `.deb` pris sur la page des versions sans vérifier le `.asc` | documenté dans le README ; rien de plus possible |
+| 4. Expiration de la clé (2028-12-06) | prolonger la clé ne suffit pas : chaque machine garde sa copie de la clé publique, avec l'ancienne date, et apt refuse alors le dépôt | paquet `find-tasks-archive-keyring` qui met la clé à jour par `apt upgrade` — à faire avant fin 2028 |
+| 5. Dépendances (fzf, perl) | hors de ce dépôt | signées par la distribution |
