@@ -1,0 +1,153 @@
+#!/usr/bin/env bash
+# ft (find tasks) 0.2.0 : liste en direct les tâches des fichiers tasks.md, sans index.
+# Lit le dossier donné (le dossier courant par défaut) et ses sous-dossiers sur 2 niveaux,
+# à chaque lancement (find, grep) ; fzf filtre la liste au fur et à mesure de la saisie.
+#
+#   ft [dossier]           tâches ouvertes de dossier/tasks.md, */tasks.md, */*/tasks.md
+#   ft -a "texte"          ajoute « - [ ] texte » à ./tasks.md (créé s'il manque)
+#   ft -h                  aide
+#
+# Dans la liste :
+#   Entrée     ouvre tasks.md à la ligne de la tâche ($EDITOR, nano par défaut), puis revient
+#   Ctrl-Espace coche la tâche, ou la décoche si elle est faite ou annulée ; elle reste
+#              affichée jusqu'à la prochaine saisie dans la recherche
+#   Ctrl-T     tâches ouvertes seulement / toutes
+#   Ctrl-D     shell dans le dossier de la tâche (exit pour revenir)
+#   Ctrl-J/K   fait défiler l'aperçu
+#   Échap      quitte
+#
+# Tâche reconnue : une ligne qui commence (espaces, puis « - », « * » ou « + » facultatifs) par
+#   [ ]  ouverte          [x], [ x ], [X]  faite          [-], [na]  annulée
+# Ctrl-Espace ne modifie que les crochets de cette ligne, rien d'autre dans le fichier.
+set -euo pipefail
+
+PROFONDEUR=2   # niveaux de sous-dossiers lus sous le dossier de départ
+FICHIER=tasks.md
+SOI=$(readlink -f "$0")
+
+# Début de ligne d'une tâche, pour bash ([[ =~ ]]) ; perl utilise la même forme.
+RE_TACHE='^[[:space:]]*([-*+][[:space:]]+)?\[[[:space:]]*(x|X|-|na|NA)?[[:space:]]*\]'
+
+aide() { sed -n '2,/^set -euo/{/^set -euo/d;s/^# \{0,1\}//;p}' "$SOI"; }
+
+# --- Liste : « fichier TAB ligne TAB affichage », dossiers les plus récents en tête. ---
+# gardees : tâches cochées depuis la dernière saisie (« fichier TAB ligne »), encore affichées.
+lister() {
+  local mode=$1 racine=$2 gardees=${3:-/dev/null}
+  # find + grep (présents partout) : « fichier NUL ligne:texte », sûr avec tout nom de dossier.
+  find "$racine" -maxdepth $((PROFONDEUR + 1)) -name "$FICHIER" -type f -print0 2>/dev/null |
+  xargs -0 -r grep -nHZE --color=never -- "$RE_TACHE" 2>/dev/null |
+  FT_MODE=$mode FT_RACINE=$racine FT_GARDEES=$gardees perl -CSD -ne '
+    BEGIN { if (open my $g, "<", $ENV{FT_GARDEES}) { chomp(my @k = <$g>); %garde = map { $_ => 1 } @k } }
+    chomp;
+    my ($f, $reste) = split /\0/, $_, 2;
+    my ($n, $t) = split /:/, $reste, 2;
+    $t =~ /^\s*(?:[-*+]\s+)?\[\s*(x|X|-|na|NA)?\s*\]\s*(?:-\s+)?(.*)$/ or next;
+    my ($marque, $corps) = ($1, $2);
+    my $etat = !defined $marque ? "o" : ($marque =~ /^x$/i ? "f" : "a");
+    next if $ENV{FT_MODE} eq "ouvertes" && $etat ne "o" && !$garde{"$f\t$n"};
+    (my $dossier = $f) =~ s{/[^/]*$}{};
+    (my $rel = $dossier) =~ s{^\Q$ENV{FT_RACINE}\E/?}{};
+    $rel = ($ENV{FT_RACINE} =~ m{([^/]+)/*$})[0] if $rel eq "";
+    $rel =~ s/^(\d{8}) - /$1  /;          # « 20261102 - thème » → « 20261102  thème »
+    $rel = substr($rel, 0, 40) . "…" if length($rel) > 41;
+    my %case = (o => "\e[1m[ ]\e[0m", f => "\e[32m[x]\e[0m", a => "\e[90m[-]\e[0m");
+    my $texte = $etat eq "o" ? $corps : "\e[90m$corps\e[0m";
+    push @l, [$dossier, $n, sprintf("%s\t%s\t\e[36m%-41s\e[0m %s %s", $f, $n, $rel, $case{$etat}, $texte)];
+    END { print "$_->[2]\n" for sort { $b->[0] cmp $a->[0] || $a->[1] <=> $b->[1] } @l }
+  '
+}
+
+# --- Aperçu : le fichier, la ligne de la tâche en surbrillance. ---
+apercu() {
+  local f=$1 n=$2 bat
+  bat=$(command -v bat || command -v batcat || true)
+  if [ -n "$bat" ]; then
+    "$bat" --style=numbers --color=always --highlight-line "$n" "$f"
+  else
+    FT_LIGNE=$n perl -ne 'printf($. == $ENV{FT_LIGNE} ? "\e[7m%4d %s\e[0m" : "%4d %s", $., $_)' "$f"
+  fi
+}
+
+# --- Ctrl-Espace : ouverte → faite ; faite ou annulée → ouverte. ---
+basculer() {
+  local f=$1 n=$2 ligne
+  ligne=$(sed -n "${n}p" "$f")
+  # Fichier modifié depuis l'affichage (ligne déplacée) : ne rien toucher.
+  [[ $ligne =~ $RE_TACHE ]] || return 0
+  FT_LIGNE=$n perl -i -pe '
+    s{^(\s*(?:[-*+]\s+)?)\[\s*(x|X|-|na|NA)?\s*\]}{$1 . (defined $2 ? "[ ]" : "[x]")}e
+      if $. == $ENV{FT_LIGNE}' "$f"
+}
+
+# --- ft -a : ajout au tasks.md du dossier courant. ---
+ajouter() {
+  local texte=$1 f=./$FICHIER
+  [ -n "$texte" ] || { echo "ft -a : texte de la tâche manquant." >&2; exit 2; }
+  # Fichier sans retour à la ligne final : en ajouter un, la tâche irait sinon au bout de la dernière ligne.
+  [ -s "$f" ] && [ -n "$(tail -c1 "$f")" ] && echo >> "$f"
+  printf -- '- [ ] %s\n' "$texte" >> "$f"
+  echo "Ajouté à $(readlink -f "$f") : - [ ] $texte"
+}
+
+# Sous-commandes internes, appelées par fzf (rechargement, aperçu, Ctrl-Espace).
+case "${1:-}" in
+  --lister)   lister "$2" "$3"; exit ;;
+  # Rechargement : mode lu dans son fichier, tâches cochées gardées affichées.
+  --recharger) lister "$(cat "$2")" "$3" "$4"; exit ;;
+  --apercu)   apercu "$2" "$3"; exit ;;
+  --basculer) basculer "$2" "$3"; exit ;;
+  -a)         ajouter "${2:-}"; exit ;;
+  -h|--help)  aide; exit ;;
+  -*)         echo "Option inconnue : $1 (ft -h)" >&2; exit 2 ;;
+esac
+
+for c in fzf grep find perl; do
+  command -v "$c" >/dev/null || { echo "ft : $c n'est pas installé (sudo apt install $c)." >&2; exit 1; }
+done
+
+racine=$(readlink -f "${1:-.}")
+[ -d "$racine" ] || { echo "ft : $racine n'est pas un dossier." >&2; exit 2; }
+
+# État de la session, en mémoire ($XDG_RUNTIME_DIR), supprimé à la sortie :
+#   mode    : ouvertes / toutes, changé par Ctrl-T, relu à chaque rechargement ;
+#   gardees : tâches cochées par Ctrl-Espace, affichées jusqu'à la prochaine saisie.
+etat=$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/ft.XXXXXX")
+trap 'rm -rf "$etat"' EXIT
+echo ouvertes > "$etat/mode"
+: > "$etat/gardees"
+
+q() { printf '%q' "$1"; }
+editeur=${EDITOR:-nano}
+recharger="reload($(q "$SOI") --recharger $(q "$etat/mode") $(q "$racine") $(q "$etat/gardees"))"
+basculer_mode="execute-silent(m=\$(cat $(q "$etat/mode")); [ \"\$m\" = ouvertes ] && m=toutes || m=ouvertes; echo \$m > $(q "$etat/mode"))"
+# Saisie : les tâches cochées gardées disparaissent (rechargement seulement s'il y en a).
+oublier="execute-silent(: > $(q "$etat/gardees"))+$recharger"
+
+touches="Entrée ouvrir ($editeur) · Ctrl-Espace cocher/décocher · Ctrl-T ouvertes/toutes · Ctrl-D shell dans le dossier"
+liens=(
+  --bind "enter:execute($editeur +{2} {1})+$recharger"
+  --bind "ctrl-space:execute-silent($(q "$SOI") --basculer {1} {2} && printf '%s\t%s\n' {1} {2} >> $(q "$etat/gardees"))+$recharger"
+  --bind "change:transform:[ -s $(q "$etat/gardees") ] && printf '%s' $(q "$oublier") || true"
+  --bind "ctrl-t:$basculer_mode+$recharger+transform-prompt(cat $(q "$etat/mode") | sed 's/.*/✅ Tâches &  > /')"
+  --bind "ctrl-d:accept"
+  --bind "ctrl-j:preview-down,ctrl-k:preview-up"
+)
+
+selection=$(lister ouvertes "$racine" | fzf \
+  --ansi --delimiter=$'\t' --with-nth=3 --no-sort \
+  --height=80% --layout=reverse --border \
+  --prompt="✅ Tâches ouvertes  > " \
+  --header="$racine + $PROFONDEUR niveaux de sous-dossiers, fichiers $FICHIER"$'\n'"$touches" \
+  --preview "$(q "$SOI") --apercu {1} {2}" \
+  --preview-window="right:50%:wrap:+{2}/2" \
+  "${liens[@]}" || true)
+
+# Ctrl-D : shell dans le dossier de la tâche.
+if [ -n "$selection" ]; then
+  dossier=$(dirname "$(cut -f1 <<< "$selection")")
+  echo "Tâche : $(cut -f1 <<< "$selection"):$(cut -f2 <<< "$selection")"
+  echo "Shell dans $dossier (exit pour revenir)"
+  cd "$dossier"
+  exec "${SHELL:-bash}"
+fi

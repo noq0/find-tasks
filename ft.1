@@ -1,0 +1,87 @@
+.TH FT 1 "November 2026" "ft 0.2.0" "User Commands"
+.SH NAME
+ft \- liste interactive des tâches des fichiers tasks.md, sans index
+.SH SYNOPSIS
+.B ft
+.RI [ dossier ]
+.br
+.B ft \-a
+.I texte
+.br
+.B ft \-h
+.SH DESCRIPTION
+.B ft
+lit les fichiers
+.B tasks.md
+de
+.I dossier
+(par défaut : le dossier courant) et de ses sous-dossiers sur 2 niveaux, à chaque lancement,
+puis affiche les tâches ouvertes dans
+.BR fzf (1) ,
+les dossiers les plus récents en tête. La saisie filtre sur la date, le thème du dossier ou le texte de la tâche.
+.PP
+Une tâche est une ligne qui commence, après des espaces et un
+.BR \- ,
+.B *
+ou
+.B +
+facultatifs, par
+.B [ ]
+(ouverte),
+.BR [x] ,
+.B [ x ]
+ou
+.B [X]
+(faite),
+.B [\-]
+ou
+.B [na]
+(annulée).
+.SH OPTIONS
+.TP
+.BI \-a " texte"
+Ajoute la ligne
+.BI "\- [ ] " texte
+à
+.B ./tasks.md
+(créé s'il manque).
+.TP
+.B \-h
+Affiche l'aide.
+.SH TOUCHES
+.TP
+.B Entrée
+Ouvre tasks.md à la ligne de la tâche avec
+.B $EDITOR
+(nano par défaut) ; en quittant l'éditeur, retour à la liste, relue.
+.TP
+.B Ctrl-Espace
+Coche la tâche ; décoche une tâche faite ou annulée. Seuls les crochets de la ligne changent.
+La tâche cochée reste affichée jusqu'à la prochaine saisie dans la recherche.
+.TP
+.B Ctrl-T
+Tâches ouvertes seulement / toutes.
+.TP
+.B Ctrl-D
+Shell dans le dossier de la tâche ;
+.B exit
+pour revenir.
+.TP
+.B Échap
+Quitte.
+.TP
+.B Ctrl-J, Ctrl-K
+Fait défiler l'aperçu.
+.SH ENVIRONMENT
+.TP
+.B EDITOR
+Éditeur ouvert par Entrée, appelé avec
+.BI + ligne
+puis le fichier (nano, vim, micro, emacs\ \-nw le comprennent) ; nano par défaut.
+.TP
+.B SHELL
+Shell lancé dans le dossier de la tâche.
+.SH SEE ALSO
+.BR ff (1),
+.BR fzf (1),
+.BR batcat (1)
