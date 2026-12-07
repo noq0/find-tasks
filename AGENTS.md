@@ -83,7 +83,7 @@ l'adresse noreply GitHub, réglée dans `build.sh` et `git config` du dépôt.
 |---|---|
 | Empreinte | `D11BF51C7E807ACC3421E6AEDEC2DF9305387FF6` |
 | Identité | `noq0 <97968404+noq0@users.noreply.github.com>` |
-| Algorithme | brainpoolP256r1 (accepté par `gpgv` et `sqv` d'Ubuntu 26.04) |
+| Algorithme | brainpoolP256r1 : accepté par gpg, `gpgv`, GitHub et le `sqv` d'Ubuntu 26.04 (OpenSSL) ; **refusé par le `sqv` de Debian trixie (Nettle)**, testé le 2026-12-07 : dépôt apt pour Ubuntu seulement, choix assumé |
 | Support | YubiKey 5C NFC FIPS, générée sur la clé, sans copie |
 | Expiration | 2028-12-06 (à prolonger avant : `gpg --quick-set-expire`) |
 | Clé publique | `signing-key.asc` (dépôt) et compte GitHub |

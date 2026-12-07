@@ -3,7 +3,7 @@
 Format : une entrée par version, la plus récente en tête. Une version publiée
 est figée (voir AGENTS.md).
 
-## 0.3.0 (non publiée)
+## 0.3.0 (2026-12-07)
 
 - `ft -n` / `ft --new [dossier]` : demande un titre, crée
   `AAAAMMJJ - titre/tasks.md` (vide) ou reprend ce qui existe sans message,

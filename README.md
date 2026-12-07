@@ -5,7 +5,7 @@ dossier et ses sous-dossiers sur 2 niveaux à chaque lancement, et affiche les
 tâches dans [fzf](https://github.com/junegunn/fzf), les dossiers les plus
 récents en tête.
 
-Version actuelle : **0.3.0** (non publiée)
+Version actuelle : **0.3.0**
 
 Pensé pour une organisation « un sujet = un dossier daté » :
 
@@ -56,7 +56,10 @@ tar xzf ft-0.3.0.tar.gz && cd ft-0.3.0
 sudo make install            # PREFIX=/usr/local par défaut
 ```
 
-Un dépôt apt signé est prévu.
+Un dépôt apt signé est prévu, pour Ubuntu. Sous Debian, installer le `.deb`
+de la version à la main (`sudo apt install ./ft_0.3.0_all.deb`, après
+vérification de `SHA256SUMS`) : l'apt de Debian vérifie avec `sqv` compilé
+avec Nettle, qui ne gère pas la courbe brainpoolP256r1 de la clé.
 
 ## Sécurité
 
