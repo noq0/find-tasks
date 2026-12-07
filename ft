@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# ft (find tasks) 0.2.0 : liste en direct les tâches des fichiers tasks.md, sans index.
+# ft (find tasks) 0.3.0 : liste en direct les tâches des fichiers tasks.md, sans index.
 # Lit le dossier donné (le dossier courant par défaut) et ses sous-dossiers sur 2 niveaux,
 # à chaque lancement (find, grep) ; fzf filtre la liste au fur et à mesure de la saisie.
 #
 #   ft [dossier]           tâches ouvertes de dossier/tasks.md, */tasks.md, */*/tasks.md
 #   ft -a "texte"          ajoute « - [ ] texte » à ./tasks.md (créé s'il manque)
+#   ft -n [dossier]        nouveau sujet : demande un titre, crée (ou reprend s'il existe)
+#   ft --new [dossier]     dossier/AAAAMMJJ - titre/tasks.md, l'ouvre ($EDITOR), puis la liste
 #   ft -h                  aide
 #
 # Dans la liste :
@@ -90,7 +92,45 @@ ajouter() {
   echo "Ajouté à $(readlink -f "$f") : - [ ] $texte"
 }
 
+# --- ft -n : titre saisi → « AAAAMMJJ - titre »/tasks.md sous la racine. ---
+# Le titre est nettoyé (caractères de contrôle et sauts de ligne → espace, espaces réduits) ;
+# « / » ou un nom trop long fait redemander le titre. Titre vide, Ctrl-D : abandon sans rien créer.
+# Dossier et fichier déjà là : repris tels quels, sans message.
+nettoyer_titre() {
+  perl -CSD -pe 's/[\p{Cc}\p{Zl}\p{Zp}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}]/ /g;
+                 s/\s+/ /g; s/^ //; s/ $//'
+}
+nouveau() {
+  local racine=$1 brut titre nom dossier f
+  while :; do
+    IFS= read -r -e -p "Titre : " brut || { echo; exit 0; }
+    # Octets hors UTF-8 (collage) : perl les rendrait illisibles, on redemande.
+    if ! iconv -f UTF-8 -t UTF-8 <<< "$brut" >/dev/null 2>&1; then
+      echo "Titre illisible (caractères non UTF-8), recommencez." >&2; continue
+    fi
+    titre=$(nettoyer_titre <<< "$brut")
+    [ -n "$titre" ] || exit 0
+    if [[ $titre == */* ]]; then
+      echo "« / » n'est pas possible dans un nom de dossier, recommencez." >&2; continue
+    fi
+    nom="$(date +%Y%m%d) - $titre"
+    # Limite d'un nom de dossier : 255 octets.
+    if [ "$(printf '%s' "$nom" | wc -c)" -gt 255 ]; then
+      echo "Titre trop long ($(printf '%s' "$titre" | wc -c) octets, 244 au plus), recommencez." >&2; continue
+    fi
+    break
+  done
+  dossier=$racine/$nom f=$dossier/$FICHIER
+  mkdir -p -- "$dossier" 2>/dev/null && { [ -e "$f" ] || : > "$f"; } 2>/dev/null && [ -f "$f" ] || {
+    echo "ft : impossible de créer $f." >&2; exit 1; }
+  # $EDITOR peut contenir des options (« code -w ») : découpé exprès, sans expansion de motifs.
+  local IFS=$' \t\n'; set -f
+  $editeur "$f" || true
+  set +f
+}
+
 # Sous-commandes internes, appelées par fzf (rechargement, aperçu, Ctrl-Espace).
+creer=0
 case "${1:-}" in
   --lister)   lister "$2" "$3"; exit ;;
   # Rechargement : mode lu dans son fichier, tâches cochées gardées affichées.
@@ -98,6 +138,7 @@ case "${1:-}" in
   --apercu)   apercu "$2" "$3"; exit ;;
   --basculer) basculer "$2" "$3"; exit ;;
   -a)         ajouter "${2:-}"; exit ;;
+  -n|--new)   creer=1; shift ;;
   -h|--help)  aide; exit ;;
   -*)         echo "Option inconnue : $1 (ft -h)" >&2; exit 2 ;;
 esac
@@ -108,6 +149,8 @@ done
 
 racine=$(readlink -f "${1:-.}")
 [ -d "$racine" ] || { echo "ft : $racine n'est pas un dossier." >&2; exit 2; }
+editeur=${EDITOR:-nano}
+[ "$creer" = 1 ] && nouveau "$racine"
 
 # État de la session, en mémoire ($XDG_RUNTIME_DIR), supprimé à la sortie :
 #   mode    : ouvertes / toutes, changé par Ctrl-T, relu à chaque rechargement ;
@@ -118,7 +161,6 @@ echo ouvertes > "$etat/mode"
 : > "$etat/gardees"
 
 q() { printf '%q' "$1"; }
-editeur=${EDITOR:-nano}
 recharger="reload($(q "$SOI") --recharger $(q "$etat/mode") $(q "$racine") $(q "$etat/gardees"))"
 basculer_mode="execute-silent(m=\$(cat $(q "$etat/mode")); [ \"\$m\" = ouvertes ] && m=toutes || m=ouvertes; echo \$m > $(q "$etat/mode"))"
 # Saisie : les tâches cochées gardées disparaissent (rechargement seulement s'il y en a).
